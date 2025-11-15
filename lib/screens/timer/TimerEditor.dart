@@ -15,6 +15,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_datetime_picker_plus/flutter_datetime_picker_plus.dart'
@@ -32,6 +33,51 @@ import 'package:timecop/models/project.dart';
 import 'package:timecop/models/timer_entry.dart';
 import 'package:timecop/models/clone_time.dart';
 import 'package:timecop/themes.dart';
+
+// Custom ScrollBehavior to fix CupertinoPicker scrolling by multiple items on desktop
+class SingleItemScrollBehavior extends MaterialScrollBehavior {
+  const SingleItemScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.trackpad,
+      };
+
+  @override
+  Widget buildScrollbar(
+      BuildContext context, Widget child, ScrollableDetails details) {
+    return child;
+  }
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const _CustomPickerScrollPhysics();
+  }
+}
+
+// Custom scroll physics to limit scroll delta for single-item scrolling
+class _CustomPickerScrollPhysics extends FixedExtentScrollPhysics {
+  const _CustomPickerScrollPhysics({super.parent});
+
+  @override
+  _CustomPickerScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _CustomPickerScrollPhysics(parent: buildParent(ancestor));
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    // Limit the scroll offset to prevent jumping by multiple items
+    // On desktop with mouse wheel, Flutter can generate large offsets
+    const double maxOffsetPerEvent = 50.0;
+    if (offset.abs() > maxOffsetPerEvent) {
+      return offset.sign * maxOffsetPerEvent;
+    }
+    return offset;
+  }
+}
 
 enum _DateTimeMenuItems { now }
 
@@ -107,7 +153,9 @@ class _TimerEditorState extends State<TimerEditor> {
     final dateFormat = DateFormat.yMMMEd().add_jm();
     final theme = Theme.of(context);
 
-    return Scaffold(
+    return ScrollConfiguration(
+      behavior: const SingleItemScrollBehavior(),
+      child: Scaffold(
       appBar: AppBar(
         title: Text(L10N.of(context).tr.editTimer),
         actions: [
@@ -388,8 +436,6 @@ class _TimerEditorState extends State<TimerEditor> {
                               pickerModel: _DurationPickerModel(
                                   startDateTime: _startTime,
                                   endTime: _endTime!),
-                              onChanged: (DateTime dt) =>
-                                  setState(() => _endTime = dt),
                               onConfirm: (DateTime dt) =>
                                   setState(() => _endTime = dt),
                               theme: dt.DatePickerTheme(
@@ -454,6 +500,7 @@ class _TimerEditorState extends State<TimerEditor> {
           timers.add(EditTimer(timer));
           Navigator.of(context).pop();
         },
+      ),
       ),
     );
   }
